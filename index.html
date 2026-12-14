@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MediLens AI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--ink:#103c46;--teal:#0d7c80;--sky:#e8f5fa;--line:#cfe3e8;--ok:#1f8a5b;--out:#b8432f}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);background:#fff}
+header{background:var(--sky);border-bottom:1px solid var(--line);padding:28px 24px}
+.w{max-width:1040px;margin:auto}h1{margin:0;font-size:34px}header p{margin:4px 0 0}
+main{display:grid;grid-template-columns:320px 1fr;gap:36px;padding:28px 24px;max-width:1088px;margin:auto}
+#drop{display:block;border:2px dashed var(--teal);border-radius:14px;padding:30px 18px;text-align:center;cursor:pointer}
+#drop:hover,#drop.over,#drop:focus-within{background:var(--sky)}
+#drop b{display:inline-block;background:var(--teal);color:#fff;padding:10px 20px;border-radius:8px;margin-bottom:10px}
+#f{position:absolute;opacity:0;width:1px}
+aside ol{padding-left:20px}aside li{margin-bottom:6px}
+.note{background:#fff7e6;border-radius:10px;padding:14px;font-size:14px}
+h2{margin:0 0 10px;font-size:22px}
+nav button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:20px;padding:6px 16px;margin:0 8px 8px 0;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:#fff}
+article{border-bottom:1px solid var(--line);padding:18px 0}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}h3{margin:0;font-size:19px}
+.tag{font-weight:700;color:var(--c)}.val{font-size:26px;font-weight:700}
+.bar{position:relative;height:10px;border-radius:5px;background:#e7eef0;margin:22px 8px 28px}
+.band{position:absolute;top:0;bottom:0;background:#a9dcc4}
+.pin{position:absolute;top:-5px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--c);border:4px solid #fff;box-shadow:0 0 0 1px var(--c)}
+.bar span{position:absolute;top:14px;transform:translateX(-50%);font-size:13px}
+article p{margin:4px 0}details{margin-top:18px}.empty{background:var(--sky);border-radius:14px;padding:48px 24px;text-align:center}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<header><div class="w"><h1>MediLens AI</h1><p>Your lab report, explained in plain language.</p></div></header>
+<main>
+<aside>
+<label id="drop"><b>Choose report</b><br>or drop it here<br><small>PDF, JPG or PNG, up to 10 MB</small><input type="file" id="f" accept=".pdf,.png,.jpg,.jpeg"></label>
+<h2 style="margin-top:24px">How it works</h2><ol><li>Upload your laboratory report.</li><li>Check the values against the original.</li><li>Discuss anything outside the range with your doctor.</li></ol>
+<div class="note">For education only. MediLens does not detect emergencies, diagnose or prescribe. If you feel very unwell or your lab marks a result critical, contact a doctor promptly.</div>
+</aside>
+<section id="out" aria-live="polite"><div class="empty"><h2>No report yet</h2>Upload one to see each result placed against the range printed on it.</div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),out=$('#out'),drop=$('#drop');
+function el(tag,text,cls,parent=out){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+const message=(title,text)=>{out.textContent='';const d=el('div','','empty');el('h2',title,'',d);el('p',text,'',d)};
+
+function ruler(x,card){
+  const n=x.range.match(/[\d.]+/g);if(!n||n.length<2)return;   // only for two-sided ranges
+  const lo=+n[0],hi=+n[1],v=+x.value,span=(hi-lo)||1;
+  const min=Math.min(lo-span/2,v),max=Math.max(hi+span/2,v),pos=a=>(a-min)/(max-min)*100+'%';
+  const bar=el('div','','bar',card);bar.setAttribute('aria-hidden','true');
+  const band=el('div','','band',bar);band.style.left=pos(lo);band.style.width=(hi-lo)/(max-min)*100+'%';
+  el('div','','pin',bar).style.left=pos(v);
+  for(const a of [lo,hi])el('span',a,'',bar).style.left=pos(a);
+}
+
+function show(j){
+  out.textContent='';
+  if(!j.results.length)message('No results could be read','Try a clearer scan or the original PDF from your lab.');
+  else{
+    const outside=r=>r.status==='Low'||r.status==='High';
+    const n=j.results.filter(outside).length,u=j.results.filter(r=>r.status==='Not determined').length;
+    el('h2',`${n} of ${j.results.length} results read are outside the report's range`);
+    if(u)el('p',`${u} could not be judged because no range was read.`);
+    const nav=el('nav'),list=el('div');
+    const groups={All:()=>true,'Outside range':outside,'Within range':r=>r.status==='Normal'};
+    for(const [name,test] of Object.entries(groups)){
+      const b=el('button',name,'',nav);
+      b.onclick=()=>{
+        for(const o of nav.children)o.setAttribute('aria-pressed',o===b);
+        list.textContent='';
+        const rows=j.results.filter(test);
+        if(!rows.length)el('p','No results in this group.','',list);
+        for(const x of rows){
+          const a=el('article','','',list);
+          a.style.setProperty('--c',outside(x)?'var(--out)':x.status==='Normal'?'var(--ok)':'#667');
+          const t=el('div','','top',a);el('h3',x.name,'',t);el('span',x.status,'tag',t);
+          const v=el('p','','',a);el('span',x.value,'val',v);v.append(` ${x.unit}  (report range: ${x.range})`);
+          ruler(x,a);el('p',x.meaning,'',a);el('p',x.next_step,'tag',a);
+        }
+      };
+    }
+    nav.firstChild.click();
+  }
+  if(j.unread.length){const d=el('details');d.open=!j.results.length;el('summary',`${j.unread.length} lines with numbers were not interpreted`,'',d);for(const l of j.unread)el('p',l,'',d)}
+}
+
+async function send(file){
+  if(!file)return;
+  message('Reading your report',file.name);
+  const body=new FormData();body.append('file',file);
+  try{const r=await fetch('/analyse',{method:'POST',body}),j=await r.json();r.ok?show(j):message('Upload failed',j.detail)}
+  catch{message('Upload failed','Check that the app is still running, then try again.')}
+}
+$('#f').onchange=e=>{send(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over')});
+addEventListener('dragleave',()=>drop.classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');send(e.dataTransfer.files[0])});
+</script>
